@@ -1,0 +1,5 @@
+*.o
+*.coff
+*.tgz
+swtch.s
+*/nachos

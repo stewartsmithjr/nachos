@@ -1,0 +1,34 @@
+Project 0: Nachos Warmup Report
+
+a) Installation Experience
+
+I installed Nachos v3.4 on Windows 11 (build 10.0.26200.9168) via WSL2
+running Ubuntu 22.04.1 LTS. Setup hit a few snags: a "Catastrophic
+failure" WSL service error (fixed by restarting the WSL service), a
+default distro accidentally set to Docker Desktop's internal WSL VM
+instead of Ubuntu, and a corrupted Ubuntu app package that required a
+full unregister and reinstall. Once resolved, I installed g++,
+libc6-dev, and g++-multilib, then compiled Nachos with a single "make"
+and no errors.
+
+b) Testing Experience
+
+The threads demo (./nachos) produced the expected alternating "thread
+0/1 looped N times" output for N = 0 through 4. The userprog demo
+(./nachos -x ../test/halt) completed in 22 ticks (12 user, 10 system),
+shorter than the threads demo since halt calls Halt() directly rather
+than idling out. Single-step mode (./nachos -s -x ../test/halt)
+correctly paused before each instruction and printed the full register
+state, accepting both a blank Enter (step one instruction) and a tick
+number (run until that tick) as input.
+
+c) The Thread Class
+
+The Thread class (threads/thread.h and thread.cc) represents one
+schedulable thread of control, storing saved registers, a stack
+pointer, a name, and a status (JUST_CREATED, RUNNING, READY, BLOCKED).
+Its key methods are Fork(), which creates and queues a new thread;
+Yield(), which gives up the CPU while remaining ready; Sleep(), which
+blocks the thread until explicitly woken; and Finish(), which cleans up
+after a thread's function returns. The Scheduler works alongside Thread
+to choose the next thread to run and perform the context switch.

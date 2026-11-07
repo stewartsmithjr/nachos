@@ -1,0 +1,16 @@
+Project 1 Report
+Partners: Treasure Brown, Joshua Puritz, Stewart Smith Jr
+
+Exercise 1 (Simple Threads + Semaphores): Complete.
+Exercise 2 (Locks): Complete.
+Exercise 3 (Conditions): Complete.
+Exercise 4 (Elevator): Complete.
+
+Exercise 1 Analysis:
+ThreadTest(n) runs n threads in total: it forks n-1 new threads that run SimpleThread(1) through SimpleThread(n-1), and the original thread runs SimpleThread(0). With n = 0 it returns right away, so no threads run and nothing is printed. Each thread adds 1 to SharedVariable five times, so the correct final value is 5n.
+
+Without -rs, every thread prints the correct final value: 5, 10, 15 and 20 for n = 1 to 4. In each iteration a thread reads SharedVariable into val, prints the value, then writes val+1, and then yields. Without random interrupts Nachos switches threads only at Yield(), so each thread finishes its read/modify/write before another thread has its turn to run, and no increment is lost. The threads take turns, so they all finish the loop together and read the same correct value. With random interrupts (-rs), the timer makes threads give up the CPU at extra points, so they no longer take turns evenly. The timer can only switch threads where Nachos re-enables interrupts, such as inside Yield(), and there is no such point between the read and the write, so every increment is still counted and the last thread to finish sees 5n. But threads that finish their loop early read SharedVariable while other threads are still adding to it, so the threads report different final values. The output depends on the timing of the threads, which is a race condition on the shared variable.
+
+With HW1_SEMAPHORES defined, the read/modify/write sequence is wrapped in a semaphore whose initial value is 1, so only 1 thread is let into it at a time and it acts as if it is atomic. Every thread is made to wait until all threads exit the loop, so that all threads then see the same final value of 5n. The final value stays consistent even when random interrupts are turned on.
+
+To run the elevator simulation (Exercise 4), build with HW1_ELEVATOR defined and run ./nachos -e.
