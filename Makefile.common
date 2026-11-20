@@ -71,6 +71,7 @@ THREAD_O =main.o list.o scheduler.o synch.o synchlist.o system.o thread.o \
 USERPROG_H = ../userprog/addrspace.h\
 	../userprog/bitmap.h\
 	../filesys/filesys.h\
+	../userprog/memorymanager.h\
 	../filesys/openfile.h\
 	../machine/console.h\
 	../machine/machine.h\
@@ -81,6 +82,7 @@ USERPROG_C = ../userprog/addrspace.cc\
 	../userprog/bitmap.cc\
 	../userprog/exception.cc\
 	../userprog/progtest.cc\
+	../userprog/memorymanager.cc\
 	../machine/console.cc\
 	../machine/machine.cc\
 	../machine/mipssim.cc\
