@@ -3,3 +3,5 @@
 *.tgz
 swtch.s
 */nachos
+*.o
+*/nachos
