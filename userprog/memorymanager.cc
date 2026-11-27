@@ -1,6 +1,6 @@
  
 
-#include "memorymanger.h" 
+#include "memorymanager.h" 
 
 #include "machine.h" 
 
@@ -10,7 +10,7 @@
 
 MemoryManager::MemoryManager(){ 
 
-    bitmap = new BitMap(NumPhyPages); //takes nitems argument (number of items is number of pages)in machine.h 
+    bitmap = new BitMap(NumPhysPages); //takes nitems argument (number of items is number of pages)in machine.h 
 
 } 
 

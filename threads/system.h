@@ -15,7 +15,6 @@
 #include "interrupt.h"
 #include "stats.h"
 #include "timer.h"
-
 // Initialization and cleanup routines
 extern void Initialize(int argc, char **argv); 	// Initialization,
 						// called before anything else
@@ -31,8 +30,11 @@ extern Timer *timer;				// the hardware alarm clock
 
 #ifdef USER_PROGRAM
 #include "machine.h"
+#include "memorymanager.h"
+#include "pcbmanager.h"
 extern Machine* machine;	// user program memory and registers
-extern MemoryManager mn; //global Memory Manager variable
+extern MemoryManager* mm; //global Memory Manager variable
+extern PCBManager* pcbManager; //global PCBManager variable
 #endif
 
 #ifdef FILESYS_NEEDED 		// FILESYS or FILESYS_STUB 

@@ -47,17 +47,140 @@
 //	"which" is the kind of exception.  The list of possible exceptions 
 //	are in machine.h.
 //----------------------------------------------------------------------
-
-void
-ExceptionHandler(ExceptionType which)
+static void AdvancePC()
 {
-    int type = machine->ReadRegister(2);
+    int pc = machine->ReadRegister(PCReg);
+    int nextPC = machine->ReadRegister(NextPCReg);
 
-    if ((which == SyscallException) && (type == SC_Halt)) {
-	DEBUG('a', "Shutdown, initiated by user program.\n");
-   	interrupt->Halt();
-    } else {
-	printf("Unexpected user mode exception %d %d\n", which, type);
-	ASSERT(FALSE);
+    machine->WriteRegister(PrevPCReg, pc);
+    machine->WriteRegister(PCReg, nextPC);
+    machine->WriteRegister(NextPCReg, nextPC + 4);
+}
+
+
+char* translate(int virtAddr){
+
+    unsigned int pageNumber = virtAddr/128; 
+    unsigned int pageOffset = virtAddr  % 128;
+
+    unsigned int frameNum = machine-> pageTable[pageNumber].physicalPage;
+
+	unsigned physicalAddr = frameNum*128 + pageOffset;
+
+	char* fileName = &(machine->mainMemory[physicalAddr]);
+
+	return fileName;
+
+
+}
+void ExitProcess(int status){
+	
+
+	int pid = 99;
+	printf("System Call: [%d] invoked [Exit]\n",pid);
+	printf("Process [%d] exits with [%d]\n", pid, status);
+
+	delete currentThread-> space;
+
+	currentThread->Finish();
+}
+//open file
+//read file
+//create new addrspace
+
+//check addrspace
+//create new pcb
+
+//delete address space of process invoking exec
+//load into address space
+int Exec(char* fileName){
+
+	//open file and check
+	OpenFile *executable = fileSystem->Open(fileName);
+	AddrSpace *space;
+
+	  if (executable == NULL) {
+		printf("Unable to open file %s\n", fileName);
+		return -1;
     }
+	//create new addrspace
+	space = new AddrSpace(executable);
+
+	//check addrspace
+	if(space->valid){
+		//create new pcb
+		ProcessControlBlock* pcb = pcbManager->AllocateProcessControllBlock();
+
+		int pid = pcb->getPid();
+
+		space->pcb = pcb;
+		//delete address space of process invoking exec
+		int status = machine->ReadRegister(4);
+		delete currentThread-> space;
+
+		//load into address space
+		currentThread->space = space;
+		
+		delete executable;
+		
+    	space->InitRegisters();		// set the initial register values
+    	space->RestoreState();		// load page table register
+
+    	machine->Run();			// jump to the user progam
+    	ASSERT(FALSE);			// machine->Run never returns;
+
+		return 0;
+
+	}
+	else{
+		printf("Could not create AddrSpace");
+		return -1;
+	}
+
+}
+
+void ExceptionHandler(ExceptionType which)
+{
+	if (which != SyscallException) {
+		printf("Unexpected user mode exception %d\n", which);
+		ASSERT(FALSE);
+		return;
+	}
+	int type = machine->ReadRegister(2);
+	switch (type) {
+	case SC_Halt:
+		interrupt->Halt();
+		break;
+
+	case SC_Yield:
+		AdvancePC();
+		currentThread->Yield();
+		break;
+	case SC_Fork: {
+		int function = machine->ReadRegister(4);
+		// Create and start the user thread here.
+		AdvancePC();
+		break;
+	}
+    case SC_Exec:{
+
+        int virtAddr = machine->ReadRegister(4);
+
+        char*  fileName= translate(virtAddr); 
+        int ret_value = Exec(fileName);
+        machine->WriteRegister(2,ret_value);
+        AdvancePC();
+		break;
+    }
+	case SC_Exit: {
+		int status = machine->ReadRegister(4);
+		// Record status and clean up here.
+		ExitProcess(status);
+		break;
+	}
+
+	default:
+		printf("Unexpected system call %d\n", type);
+		ASSERT(FALSE);
+	}
 }
