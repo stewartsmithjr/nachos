@@ -62,7 +62,8 @@ SwapHeader (NoffHeader *noffH)
 
 AddrSpace::AddrSpace(OpenFile *executable)
 {
-    
+    pageTable = NULL;
+    numPages = 0;
     NoffHeader noffH;
     unsigned int i, size;
 
@@ -93,8 +94,8 @@ AddrSpace::AddrSpace(OpenFile *executable)
         return;
     }
 
-    pcb = pcbManager->AllocateProcessControllBlock();
-    pcb->thread = currentThread;
+    
+    //pcb->thread = currentThread; moving this to exec function in exception.cc so that the pcb is created before the address space is created
 
     
     DEBUG('a', "Initializing address space, num pages %d, size %d\n", 
@@ -102,35 +103,67 @@ AddrSpace::AddrSpace(OpenFile *executable)
 // first, set up the translation 
     pageTable = new TranslationEntry[numPages];
     for (i = 0; i < numPages; i++) {
-	pageTable[i].virtualPage = i;	// for now, virtual page # = phys page #
-	pageTable[i].physicalPage = mm->AllocatePage();
-	pageTable[i].valid = TRUE;
-	pageTable[i].use = FALSE;
-	pageTable[i].dirty = FALSE;
-	pageTable[i].readOnly = FALSE;  // if the code segment was entirely on 
-					// a separate page, we could set its 
-					// pages to be read-only
+        pageTable[i].virtualPage = i;	// for now, virtual page # = phys page #
+        pageTable[i].physicalPage = mm->AllocatePage();
+        pageTable[i].valid = TRUE;
+        pageTable[i].use = FALSE;
+        pageTable[i].dirty = FALSE;
+        pageTable[i].readOnly = FALSE;  // if the code segment was entirely on 
+		// a separate page, we could set its 
+	    int pageLocationSize= pageTable[i].physicalPage * PageSize;	
+   
+        bzero(&(machine->mainMemory[pageLocationSize]), PageSize);	// zero out the entire page
+   
+    
+    
+        // zero out the entire address space, to zero the unitialized data segment 
+        // and the stack segment
+            //bzero(machine->mainMemory, size);
+
+
     }
     
-// zero out the entire address space, to zero the unitialized data segment 
-// and the stack segment
-    bzero(machine->mainMemory, size);
+        int currentVirtualAddress = noffH.code.virtualAddr; //get virtual address of code segment
+        int currentFilePosition = (noffH.code.inFileAddr);//get file position of code segment
+        int currentSize = (noffH.code.size);//get size of code segment
 
-// then, copy in the code and data segments into memory
-    if (noffH.code.size > 0) {
-        DEBUG('a', "Initializing code segment, at 0x%x, size %d\n", 
-			noffH.code.virtualAddr, noffH.code.size);
-        executable->ReadAt(&(machine->mainMemory[noffH.code.virtualAddr]),
-			noffH.code.size, noffH.code.inFileAddr);
-    }
-    if (noffH.initData.size > 0) {
-        DEBUG('a', "Initializing data segment, at 0x%x, size %d\n", 
-			noffH.initData.virtualAddr, noffH.initData.size);
-        executable->ReadAt(&(machine->mainMemory[noffH.initData.virtualAddr]),
-			noffH.initData.size, noffH.initData.inFileAddr);
-    }
-   
+        
+        while(currentSize > 0){
+            
+            int virtualPageNum = currentVirtualAddress / PageSize; //get virtual page number
+            int offset = currentVirtualAddress % PageSize; //get offset within page
+            int physicalPageNum = pageTable[virtualPageNum].physicalPage; //get physical page number
+            int physicalAddress = physicalPageNum * PageSize + offset; //get physical address
 
+            int chunkSize = PageSize - offset; //calculate chunk size to copy
+            if(chunkSize > currentSize){ //if chunk size is greater than remaining size, adjust chunk size
+                chunkSize = currentSize;
+            }
+            executable->ReadAt(&(machine->mainMemory[physicalAddress]), chunkSize, currentFilePosition);//copy chunk from file to memory
+            currentVirtualAddress += chunkSize; //update virtual address
+            currentFilePosition += chunkSize; //update file position
+            currentSize -= chunkSize; //update size
+
+            printf("Copied %d bytes from file to memory at virtual address %d\n", chunkSize, currentVirtualAddress - chunkSize);
+            
+        }
+        // then, copy in the code and data segments into memory
+        /*
+        if (noffH.code.size > 0) {
+            DEBUG('a', "Initializing code segment, at 0x%x, size %d\n", 
+                noffH.code.virtualAddr, noffH.code.size);
+            executable->ReadAt(&(machine->mainMemory[noffH.code.virtualAddr]),
+                noffH.code.size, noffH.code.inFileAddr);
+        }
+        if (noffH.initData.size > 0) {
+            DEBUG('a', "Initializing data segment, at 0x%x, size %d\n", 
+                noffH.initData.virtualAddr, noffH.initData.size);
+            executable->ReadAt(&(machine->mainMemory[noffH.initData.virtualAddr]),
+                noffH.initData.size, noffH.initData.inFileAddr);
+        }
+    */
+    
+    
     valid = true;
 }
 
@@ -141,7 +174,12 @@ AddrSpace::AddrSpace(OpenFile *executable)
 
 AddrSpace::~AddrSpace()
 {
-   delete pageTable;
+    for (unsigned int i = 0; i < numPages; i++) {
+        mm->DeallocatePage(pageTable[i].physicalPage);//deallocate physical page
+
+    }
+   
+    delete []pageTable;
 }
 
 //----------------------------------------------------------------------

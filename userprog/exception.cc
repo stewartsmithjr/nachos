@@ -95,6 +95,7 @@ void ExitProcess(int status){
 //load into address space
 int Exec(char* fileName){
 
+
 	//open file and check
 	OpenFile *executable = fileSystem->Open(fileName);
 	AddrSpace *space;
@@ -112,8 +113,10 @@ int Exec(char* fileName){
 		ProcessControlBlock* pcb = pcbManager->AllocateProcessControllBlock();
 
 		int pid = pcb->getPid();
+		pcb->thread = currentThread;//assign thread to pcb
+		space->pcb = pcb;//assign pcb to addrspace
 
-		space->pcb = pcb;
+		
 		//delete address space of process invoking exec
 		int status = machine->ReadRegister(4);
 		delete currentThread-> space;
@@ -121,6 +124,8 @@ int Exec(char* fileName){
 		//load into address space
 		currentThread->space = space;
 		
+		printf("System Call: [%d] invoked [Exec]\n",pid);
+		printf("Process [%d] created\n", pid);
 		delete executable;
 		
     	space->InitRegisters();		// set the initial register values
