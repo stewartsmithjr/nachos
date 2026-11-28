@@ -67,11 +67,14 @@ AddrSpace::AddrSpace(OpenFile *executable)
     unsigned int i, size;
 
     executable->ReadAt((char *)&noffH, sizeof(noffH), 0);
-    if ((noffH.noffMagic != NOFFMAGIC) && 
-		(WordToHost(noffH.noffMagic) == NOFFMAGIC))
-    	SwapHeader(&noffH);
+    if ((noffH.noffMagic != NOFFMAGIC) && (WordToHost(noffH.noffMagic) == NOFFMAGIC)){
+    	    SwapHeader(&noffH);
+    }
 
-    if(noffH.noffMagic == NOFFMAGIC){
+
+
+    if(noffH.noffMagic != NOFFMAGIC){
+        
         valid = false;
         return;
     }
