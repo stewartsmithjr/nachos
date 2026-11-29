@@ -145,3 +145,8 @@ Scheduler::Print()
     printf("Ready list contents:\n");
     readyList->Mapcar((VoidFunctionPtr) ThreadPrint);
 }
+
+void Scheduler::RemoveItem(Thread* thread){
+    readyList->RemoveItem((void*)thread);
+    delete thread;
+}

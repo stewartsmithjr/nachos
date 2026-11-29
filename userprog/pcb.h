@@ -18,6 +18,8 @@ class ProcessControlBlock{
             List* children;
             Thread* thread;
 
+            int exitStatus;
+            bool isExited;
 
         private:
            int pid;

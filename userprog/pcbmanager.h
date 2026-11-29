@@ -13,6 +13,7 @@ class PCBManager{
         ProcessControlBlock* AllocateProcessControllBlock();
         int DealloateProcessControlBlock(ProcessControlBlock* pcb);
 
+        ProcessControlBlock* GetProcessControlBlock(int pid);
     private:
         BitMap* bitmap;
         ProcessControlBlock** pcbs;

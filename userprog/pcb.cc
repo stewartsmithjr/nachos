@@ -11,6 +11,9 @@ ProcessControlBlock::ProcessControlBlock(int pidNum){
     children = new List();
 
     thread = NULL;
+
+    exitStatus = -1;
+    isExited = false;
 }
 
 

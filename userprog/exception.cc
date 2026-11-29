@@ -80,8 +80,12 @@ void ExitProcess(int status, int pid){
 	printf("System Call: [%d] invoked [Exit]\n",pid);
 	printf("Process [%d] exits with [%d]\n", pid, status);
 
-	delete currentThread-> space;
+	
+	currentThread->space->pcb->exitStatus = status;
+	currentThread->space->pcb->isExited = true;
 
+	currentThread->space = NULL;
+	delete currentThread-> space;
 	currentThread->Finish();
 }
 //open file
@@ -134,7 +138,7 @@ int Exec(char* fileName){
     	machine->Run();			// jump to the user progam
     	ASSERT(FALSE);			// machine->Run never returns;
 
-		return 0;
+		return 1;
 
 	}
 	else{
@@ -177,6 +181,73 @@ void ExceptionHandler(ExceptionType which)
         AdvancePC();
 		break;
     }
+	case SC_Join:{
+
+		int pid = machine->ReadRegister(4); //get pid of process to join
+		ProcessControlBlock* pcb = pcbManager->GetProcessControlBlock(pid);//get pcb from pcbmanager
+
+		if(pcb == NULL){ //check if pcb is valid
+			machine->WriteRegister(2,-1); //return -1 to indicate error
+			AdvancePC();//advance the program counter
+			break;
+		}
+		else{
+			if(pcb->parent != currentThread->space->pcb){ //check if the current thread is the parent of the process to join
+				machine->WriteRegister(2,-1); //return -1 to indicate error
+				AdvancePC(); //advance the program counter
+				break;
+			}
+			while(!pcb->isExited){
+				currentThread->Yield(); //yield the CPU to allow the process to finish
+			}
+			machine->WriteRegister(2,pcb->exitStatus); //return the exit status of the process
+			pcbManager->DealloateProcessControlBlock(pcb); //deallocate the pcb
+			AdvancePC(); //advance the program counter
+			break;
+		}
+	}
+	case SC_Kill:{
+		int pid = machine->ReadRegister(4);
+		ProcessControlBlock* pcb = pcbManager->GetProcessControlBlock(pid); //get pcb from pcbmanager
+		if(pcb != NULL){
+			
+
+			if(pcb->isExited){ //check if the process has already exited
+				printf("Process with PID %d has already exited\n", pid);
+				machine->WriteRegister(2,-1); // return -1 to indicate error
+				AdvancePC(); // advance the program counter
+				break;
+			}
+			if(pid == currentThread->space->pcb->getPid()){ // if the process is trying to kill itself, call ExitProcess
+				ExitProcess(-1,pid);
+			}
+			else{
+				Thread* targetThread = pcb->thread;//get thread from pcb
+
+				pcb->exitStatus = -1;//set exit status to -1
+				pcb->isExited = true;//set isExited to true
+				
+				delete targetThread->space;//	delete address space of target thread
+				targetThread->space = NULL;//set address space to NULL
+				scheduler->RemoveItem(targetThread);  //remove target thread from ready list
+				delete targetThread; //delete target thread
+				machine->WriteRegister(2,0); // return 0 to indicate success
+				AdvancePC();
+				printf("Process with PID %d killed\n", pid);
+			}
+			break;
+		}
+		else{
+			printf("Process with PID %d does not exist\n", pid);
+			machine->WriteRegister(2,-1); // return -1 to indicate error
+			AdvancePC(); // advance the program counter
+			
+			break;
+		}
+		
+		break;
+	}
+
 	case SC_Exit: {
 		int status = machine->ReadRegister(4);
 		int pid = currentThread->space->pcb->getPid();
