@@ -13,6 +13,7 @@
 #include "console.h"
 #include "addrspace.h"
 #include "synch.h"
+#include "pcbmanager.h"
 
 //----------------------------------------------------------------------
 // StartProcess
@@ -26,6 +27,8 @@ StartProcess(char *filename)
     OpenFile *executable = fileSystem->Open(filename);
     AddrSpace *space;
 
+ 
+    
     if (executable == NULL) {
 	printf("Unable to open file %s\n", filename);
 	return;
@@ -37,7 +40,13 @@ StartProcess(char *filename)
     delete executable;
     return;
     } 
-    currentThread->space = space;
+       
+    ProcessControlBlock* pcb = pcbManager->AllocateProcessControllBlock();
+
+    pcb->thread = currentThread;//` assign thread to pcb
+    space->pcb = pcb;//assign pcb to addrspace
+
+    currentThread->space = space; // assign address space to thread
 
     delete executable;			// close file
 

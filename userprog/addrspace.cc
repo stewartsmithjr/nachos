@@ -123,30 +123,56 @@ AddrSpace::AddrSpace(OpenFile *executable)
 
     }
     
-        int currentVirtualAddress = noffH.code.virtualAddr; //get virtual address of code segment
-        int currentFilePosition = (noffH.code.inFileAddr);//get file position of code segment
-        int currentSize = (noffH.code.size);//get size of code segment
+        int currentCodeVirtualAddress = noffH.code.virtualAddr; //get virtual address of code segment
+        int currentCodeFilePosition = (noffH.code.inFileAddr);//get file position of code segment
+        int currentCodeSize = (noffH.code.size);//get size of code segment
 
         
-        while(currentSize > 0){
+        while(currentCodeSize > 0){
             
-            int virtualPageNum = currentVirtualAddress / PageSize; //get virtual page number
-            int offset = currentVirtualAddress % PageSize; //get offset within page
+            int virtualPageNum = currentCodeVirtualAddress / PageSize; //get virtual page number
+            int offset = currentCodeVirtualAddress % PageSize; //get offset within page
             int physicalPageNum = pageTable[virtualPageNum].physicalPage; //get physical page number
             int physicalAddress = physicalPageNum * PageSize + offset; //get physical address
 
             int chunkSize = PageSize - offset; //calculate chunk size to copy
-            if(chunkSize > currentSize){ //if chunk size is greater than remaining size, adjust chunk size
-                chunkSize = currentSize;
+            if(chunkSize > currentCodeSize){ //if chunk size is greater than remaining size, adjust chunk size
+                chunkSize = currentCodeSize;
             }
-            executable->ReadAt(&(machine->mainMemory[physicalAddress]), chunkSize, currentFilePosition);//copy chunk from file to memory
-            currentVirtualAddress += chunkSize; //update virtual address
-            currentFilePosition += chunkSize; //update file position
-            currentSize -= chunkSize; //update size
+            executable->ReadAt(&(machine->mainMemory[physicalAddress]), chunkSize, currentCodeFilePosition);//copy chunk from file to memory
+            currentCodeVirtualAddress += chunkSize; //update virtual address
+            currentCodeFilePosition += chunkSize; //update file position
+            currentCodeSize -= chunkSize; //update size
 
-            printf("Copied %d bytes from file to memory at virtual address %d\n", chunkSize, currentVirtualAddress - chunkSize);
+            DEBUG('a', "Copied %d bytes from file to memory at virtual address %d\n", chunkSize, currentCodeVirtualAddress - chunkSize);
             
         }
+
+        int currentDataVirtualAddress = noffH.initData.virtualAddr; //get virtual address of data segment
+        int currentDataFilePosition = (noffH.initData.inFileAddr);//get file position of data segment
+        int currentDataSize = (noffH.initData.size);//get size of data segment
+
+        while(currentDataSize > 0){
+            
+            int virtualPageNum = currentDataVirtualAddress / PageSize; //get virtual page number
+            int offset = currentDataVirtualAddress % PageSize; //get offset within page
+            int physicalPageNum = pageTable[virtualPageNum].physicalPage; //get physical page number
+            int physicalAddress = physicalPageNum * PageSize + offset; //get physical address
+
+            int chunkSize = PageSize - offset; //calculate chunk size to copy
+            if(chunkSize > currentDataSize){ //if chunk size is greater than remaining size, adjust chunk size
+                chunkSize = currentDataSize;
+            }
+            executable->ReadAt(&(machine->mainMemory[physicalAddress]), chunkSize, currentDataFilePosition);//copy chunk from file to memory
+            currentDataVirtualAddress += chunkSize; //update virtual address
+            currentDataFilePosition += chunkSize; //update file position
+            currentDataSize -= chunkSize; //update size
+
+            DEBUG('a', "Copied %d bytes from file to memory at virtual address %d\n", chunkSize, currentDataVirtualAddress - chunkSize);
+            
+        }
+
+
         // then, copy in the code and data segments into memory
         /*
         if (noffH.code.size > 0) {

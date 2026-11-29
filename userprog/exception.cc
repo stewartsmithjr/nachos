@@ -73,10 +73,10 @@ char* translate(int virtAddr){
 
 
 }
-void ExitProcess(int status){
+void ExitProcess(int status, int pid){
 	
 
-	int pid = 99;
+	
 	printf("System Call: [%d] invoked [Exit]\n",pid);
 	printf("Process [%d] exits with [%d]\n", pid, status);
 
@@ -179,8 +179,9 @@ void ExceptionHandler(ExceptionType which)
     }
 	case SC_Exit: {
 		int status = machine->ReadRegister(4);
+		int pid = currentThread->space->pcb->getPid();
 		// Record status and clean up here.
-		ExitProcess(status);
+		ExitProcess(status, pid);
 		break;
 	}
 
