@@ -22,6 +22,7 @@
 #ifdef HOST_SPARC
 #include <strings.h>
 #endif
+#include <string.h>
 
 //----------------------------------------------------------------------
 // SwapHeader
@@ -164,6 +165,66 @@ AddrSpace::AddrSpace(OpenFile *executable)
     */
     
     
+    valid = true;
+}
+
+//creates a separate copy of the parent's address space for Fork
+//each virtual page receives its own physical page with copied contents
+
+AddrSpace::AddrSpace(AddrSpace *parent)
+{
+    pageTable = NULL;
+    numPages = 0;
+    pcb = NULL;
+    valid = false;
+
+    //Make sure the parent address space is valid
+    if (parent == NULL || !parent->valid) {
+        return;
+    }
+
+    unsigned int pagesNeeded = parent->numPages;
+
+    // Fork cannot succeed if there is insufficient physical memory
+    if (pagesNeeded > mm->GetFreePageCount()) {
+        return;
+    }
+
+    numPages = pagesNeeded;
+    pageTable = new TranslationEntry[numPages];
+
+    unsigned int allocatedPages = 0;
+
+    for (unsigned int i = 0; i < numPages; i++) {
+
+        //Allocate a new physical page for the child
+        int newPhysicalPage = mm->AllocatePage();
+
+        if (newPhysicalPage == -1) {
+            //release pages allocated before the failure
+            for (unsigned int j = 0; j < allocatedPages; j++) {
+                mm->DeallocatePage(pageTable[j].physicalPage);
+            }
+            delete []pageTable;
+            pageTable = NULL;
+            numPages = 0;
+            return;
+        }
+
+        //Copy the parent's page table information
+        pageTable[i] = parent->pageTable[i];
+        pageTable[i].physicalPage = newPhysicalPage;
+        allocatedPages++;
+
+        //find the source and destination positions in physical memory
+        int parentAddress = parent->pageTable[i].physicalPage * PageSize;
+        int childAddress = newPhysicalPage * PageSize;
+
+        //Copy the parent's page contents into the child's page
+        memcpy(&(machine->mainMemory[childAddress]),
+               &(machine->mainMemory[parentAddress]),
+               PageSize);
+    }
     valid = true;
 }
 

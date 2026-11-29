@@ -126,6 +126,9 @@ class Thread {
     void SaveUserState();		// save user-level register state
     void RestoreUserState();		// restore user-level register state
 
+    // Give a forked child its initial user-level CPU registers
+    void setForkRegisters(const int registers[]);
+
     AddrSpace *space;			// User code this thread is running.
 #endif
 };
