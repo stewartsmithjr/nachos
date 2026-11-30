@@ -248,7 +248,7 @@ void ExceptionHandler(ExceptionType which)
     childThread->setForkRegisters(childRegisters);
 
     //Queue the child for execution
-    childThread->Fork(StartForkedProcess, 0);
+    childThread->Fork(StartForkedChild, 0);
 
     //return the child's PID to the parent
     machine->WriteRegister(2, childPID);
