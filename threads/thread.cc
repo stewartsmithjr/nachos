@@ -317,4 +317,13 @@ Thread::RestoreUserState()
     for (int i = 0; i < NumTotalRegs; i++)
 	machine->WriteRegister(i, userRegisters[i]);
 }
+
+// Store the initial CPU registers for a forked child thread
+// These registers are stored when the child begins running
+void
+Thread::setForkRegisters(const int registers[])
+{
+    for (int i = 0; i < NumTotalRegs; i++)
+        userRegisters[i] = registers[i];
+}
 #endif
