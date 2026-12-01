@@ -1,0 +1,245 @@
+COP 4610 - Operating Systems
+Project 2 - Group 17
+PROJECT REPORT - DRAFT (NOT READY TO SUBMIT)
+
+NOTE TO GROUP: Everything marked [NEEDS TEAMMATE INPUT] or
+[VERIFY] must be reviewed before this report is submitted.
+Delete this note and all drafting instructions from the final version.
+
+1. PROJECT OVERVIEW
+
+For Project 2, our group worked on adding process management and
+system calls to Nachos. The main parts we worked on were Fork, Exec,
+Join, Kill, Exit, Yield, and the related process and memory management code.
+We divided the work between group members and then combined our changes
+into the development branch to test everything together.
+
+2. DESIGN AND IMPLEMENTATION
+
+2.1 Fork - Joshua
+
+My part of the project was implementing Fork. The purpose of Fork is
+to create a child process that can run separately from its parent.
+
+I started by working on the Fork system call in exception.cc. The
+handler gets the address of the function that the child should run
+and saves the parent's CPU registers. I also added a way to copy the
+parent's address space, since the child should have its own memory.
+
+For the address space copy, I added a constructor to AddrSpace that
+takes the parent's address space. It checks whether the parent is
+valid and whether enough free physical pages are available. Then it
+allocates pages for the child, copies the parent's page-table entries,
+updates the physical-page numbers, and copies the contents of each
+page. If allocating a page fails partway through, the constructor
+releases the pages already allocated.
+
+After that, Fork creates a PCB for the child and a Nachos thread to
+run it. The code connects the child's PCB, thread, and address space
+and records its parent process when that information is available.
+The child starts with a copy of the parent's registers, but its
+program counter is changed so it starts at the function passed to
+Fork. I added the register setup method in thread.h/thread.cc and a
+startup function that restores the child's address space and CPU
+registers before entering user mode. The parent receives the child's
+PID and continues after the Fork call.
+
+I pushed the initial Fork implementation to a separate GitHub branch.
+During integration, the group made an additional change to the Fork
+startup path. The final implementation is the version merged into
+our shared dev branch.
+
+[VERIFY: Testing accuracy for Fork]
+
+2.2 Exec
+
+The purpose of Exec is to replace the program that a process is
+currently running with another program. The system call gets the
+filename from the user program and tries to open that executable.
+If it cannot open the file or load a valid address space, Exec should
+report that it failed instead of continuing with an invalid program.
+
+If the executable is valid, Exec sets up an address space for the new
+program, initializes its CPU registers, and loads its page table so
+Nachos can start running it. This is different from Fork, since Exec
+replaces the current program instead of creating a child copy.
+
+[VERIFY: Confirm the final error handling, PCB behavior,
+and how the previous address space is cleaned up. The group made
+additional Exec fixes during testing.]
+
+2.3 Join
+
+Join lets a parent process wait for one of its child processes to
+finish. The system call gets the child's PID and checks whether that
+PID belongs to a child of the current process. If the child is still
+running, the parent has to wait instead of treating it as finished.
+Once the child finishes, Join can return its exit status to the parent.
+
+This is why we need the PCB information to keep track of parent and
+child relationships, as well as when a process has exited.
+
+[VERIFY: Confirm exactly how our final Join waits,
+checks invalid or non-child PIDs, and obtains the exit status.]
+
+2.4 Kill
+
+Kill is used to terminate a process by its PID. The system call
+first has to identify whether that process exists. If the PID is
+valid, the process needs to be stopped and its resources cleaned up,
+including its address space and the process information being tracked
+by the PCB manager. We also need to account for any parent or child
+relationships so they do not point to a process that no longer exists.
+
+A special case is when a process tries to kill itself, since that
+can be handled through the same termination steps as Exit. Invalid
+PIDs should be handled as failures rather than crashing Nachos.
+
+[VERIFY: Confirm the final return values, how the
+scheduler removes a target thread, and any remaining special cases.]
+
+2.5 Exit and Yield
+
+Exit is used when a process finishes running. It receives an exit
+status, cleans up the process's memory and bookkeeping, and finishes
+the current thread. The exit status is important because a parent
+process may need it when calling Join. Process cleanup also has to
+handle the parent/child information so that the rest of the system
+is not left with invalid references.
+
+Yield is more straightforward. Its purpose is to let a process give
+up the CPU temporarily so another ready process has a chance to run.
+In our exception handler, the program counter is advanced and the
+current thread calls Yield(). That lets the scheduler choose another
+runnable thread, without permanently terminating the process.
+
+[VERIFY WITH STEWART: Confirm the final Exit status handling,
+resource cleanup, and interaction with Join. The Yield description
+is based on the handler previously reviewed.]
+
+2.6 Shared process and memory infrastructure
+
+The group used a PCB and PCB manager to keep track of processes, and
+a memory manager to keep track of available physical pages. Address
+spaces contain page tables used to translate virtual addresses to
+physical pages. These pieces are important for Fork because each new
+child needs a process ID, a thread, and its own memory.
+
+[NEEDS TEAMMATE INPUT: Confirm the final PCB manager, scheduler,
+parent/child records, and memory-release behavior. Add anything
+important that changed during integration.]
+
+3. HOW TO BUILD AND RUN TESTS
+
+All commands were run on Ubuntu 22.04 (WSL2) with the course's
+gnu-decstation-ultrix cross-compiler, starting from
+nachos-3.4/code. The MIPS test programs and the Nachos kernel must
+be built first:
+
+    cd test
+    make
+    cd ../userprog
+    make
+
+The group's test directory includes programs for Fork, Exec, Join,
+and Kill. Examples of possible commands, if the binaries have already
+been built and the current directory is userprog, are:
+
+    ./nachos -x ../test/fork
+    ./nachos -x ../test/exec
+    ./nachos -x ../test/join
+    ./nachos -x ../test/kill
+
+These are the exact commands we ran, with no extra flags. To check
+each result, we saved the output to a file and compared it with the
+course's expected output, for example:
+
+    ./nachos -x ../test/fork > fork.mine
+    diff fork.mine ../test/fork.out
+
+We also ran ../test/halt, ../test/memory, ../test/matmult and
+../test/exectest and checked their output by reading it.
+
+What the final output shows for each test:
+- fork: the parent (PID 1) forks a child three times. Each child
+  gets PID 2 (reused after the previous one exits), runs sum, and
+  exits with 100. The parent exits with 4.
+- exec: the parent forks five children. Each child calls Exec on
+  ../test/memory, keeps PID 2, loads the new program, and exits
+  with 0. The parent exits with 0.
+- join: the first child exits with 1 and the second exits with 102.
+  The third Fork fails with "Not Enough Memory for Child Process 3"
+  because the parent and second child are using the memory. The
+  three Joins return right away because those children have already
+  exited, and the parent exits with 3.
+- kill: the child loops calling Yield. The parent kills it
+  ("Process [1] killed process [2]"), and Kill returns 0, which the
+  parent uses as its exit status.
+- halt prints "Machine halting!". memory exits with 0. matmult
+  needs 54 pages but only 32 exist, so it is rejected with "Could
+  not create address space" and Nachos halts normally. exectest
+  Execs halt while keeping PID 1.
+For exec, fork, join and kill, a test passes when diff shows no
+differences except the "Ticks:" statistics line.
+
+4. TEST RESULTS, KNOWN ISSUES, AND EFFORTS
+
+PASSED: exec, fork, join and kill matched their .out files except
+for the "Ticks:" line. halt, memory, matmult and exectest behaved
+as described in section 3. Tested on the final commit in our dev
+branch (November 30, 2026).
+FAILED: none.
+NOT RUN: shell (needs Read/Write/Open, which are not part of this
+project) and sort (needs about 46 pages, so it would be rejected
+like matmult).
+The Ticks difference is only in system ticks. User ticks match
+(fork 4929, join 1726, kill 42; exec differs by 5), so the user
+programs ran the same instructions as the reference.
+
+[NEEDS TEAMMATE INPUT: State any remaining bugs or incomplete parts.
+If there are no known issues, say 'No known issues in the tests we
+ran' rather than claiming the program has no bugs.]
+
+[NEEDS TEAMMATE INPUT: Briefly summarize the major problems found in
+Exec/Join/Kill and what the group changed to fix them.]
+
+Joshua attempted to test the project independently, but could not
+connect to FIU Ocelot through SSH. He also tried building the merged
+code in a local Ubuntu WSL environment. The C++ files compiled up to
+the thread-switch assembly stage, but that build could not finish
+because of a local assembly/source-file compatibility issue. Because
+of this, he could not complete an independent runtime test on his machine.
+This is a testing-environment limitation, not a confirmed bug in the
+Nachos implementation.
+
+[VERIFY: Keep this personal testing paragraph only if the group thinks
+it is useful for explaining our efforts; the report should mainly
+focus on the final project's actual results.]
+
+5. GROUP MEMBERS AND CONTRIBUTIONS
+
+Joshua - Fork implementation. I worked on copying the parent address
+space, creating the child PCB/thread, initializing registers, and
+setting up child execution. I pushed my changes on a separate branch
+and helped coordinate integration. I also attempted independent
+local testing and worked on the report.
+
+Stewart Smith Jr. - [NEEDS TEAMMATE CONFIRMATION: Include his actual
+work on Exec, Join, Kill, address spaces, integration, testing, and
+any other components he contributed to.]
+
+Treasure - Helped with the initial setup for the Exec, Fork, Kill,
+and Join functions. She also assisted with testing and troubleshooting
+the project as the group worked on getting the system calls running.
+
+6. FINAL CHECK BEFORE SUBMISSION
+
+[REMOVE THIS SECTION FROM THE FINAL REPORT.]
+- Replace all remaining [NEEDS TEAMMATE INPUT] and [VERIFY] notes.
+- Verify the Fork paragraph against the final merged source.
+- Confirm member names and contributions, including Treasure's role.
+- Confirm exact commands, final test results, and known limitations.
+- Remove the draft label and these instructions.
+- Save the finished ASCII report at code/reports/project2.txt,
+  using the project layout specified by the professor.
+- Package the final tested project in proj2.tgz as instructed.
