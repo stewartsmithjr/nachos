@@ -1,10 +1,6 @@
 COP 4610 - Operating Systems
 Project 2 - Group 17
-PROJECT REPORT - DRAFT (NOT READY TO SUBMIT)
-
-NOTE TO GROUP: Everything marked [NEEDS TEAMMATE INPUT] or
-[VERIFY] must be reviewed before this report is submitted.
-Delete this note and all drafting instructions from the final version.
+PROJECT REPORT
 
 1. PROJECT OVERVIEW
 
@@ -46,10 +42,12 @@ PID and continues after the Fork call.
 
 I pushed the initial Fork implementation to a separate GitHub branch.
 During integration, the group made an additional change to the Fork
-startup path. The final implementation is the version merged into
-our shared dev branch.
-
-[VERIFY: Testing accuracy for Fork]
+startup path. The group also moved the PCB allocation before the
+address space copy, so that a Fork that runs out of memory can print
+"Not Enough Memory for Child Process N", give the PID back, and
+return -1. Fork now always records the parent, adds the child to the
+parent's children list, and prints the required output messages. The
+final implementation is the version merged into our shared dev branch.
 
 2.2 Exec
 
@@ -64,9 +62,12 @@ program, initializes its CPU registers, and loads its page table so
 Nachos can start running it. This is different from Fork, since Exec
 replaces the current program instead of creating a child copy.
 
-[VERIFY: Confirm the final error handling, PCB behavior,
-and how the previous address space is cleaned up. The group made
-additional Exec fixes during testing.]
+In our final version, Exec first copies the file name into the kernel
+and opens the file, returning -1 if it cannot. It then frees the
+calling process's address space before loading the new program, so
+the new program can use the freed pages. The process keeps its PCB
+and PID. If the new program does not fit in memory, the old program
+is already gone, so the process exits with status -1.
 
 2.3 Join
 
@@ -79,8 +80,13 @@ Once the child finishes, Join can return its exit status to the parent.
 This is why we need the PCB information to keep track of parent and
 child relationships, as well as when a process has exited.
 
-[VERIFY: Confirm exactly how our final Join waits,
-checks invalid or non-child PIDs, and obtains the exit status.]
+In our final version, Join returns -1 right away if the PID is out of
+range, does not exist, or is not a child of the caller. Otherwise the
+parent records which child it is waiting for and calls Yield in a
+loop. When that child exits or is killed, it passes its exit status
+to the waiting parent and marks the wait as done, and Join returns
+that status. Because a child frees its PCB and PID when it exits,
+Join on a child that has already exited returns -1.
 
 2.4 Kill
 
@@ -95,8 +101,13 @@ A special case is when a process tries to kill itself, since that
 can be handled through the same termination steps as Exit. Invalid
 PIDs should be handled as failures rather than crashing Nachos.
 
-[VERIFY: Confirm the final return values, how the
-scheduler removes a target thread, and any remaining special cases.]
+In our final version, Kill returns 0 on success and -1 if the PID
+does not exist. A process that kills itself exits with status -1. To
+kill another process, Kill unlinks it from its parent and children,
+frees its PCB and PID, deletes its address space, takes its thread
+off the scheduler's ready list, and deletes the thread. The scheduler
+only removes the thread from the ready list; Kill deletes it, so the
+thread is deleted exactly once.
 
 2.5 Exit and Yield
 
@@ -113,9 +124,12 @@ In our exception handler, the program counter is advanced and the
 current thread calls Yield(). That lets the scheduler choose another
 runnable thread, without permanently terminating the process.
 
-[VERIFY WITH STEWART: Confirm the final Exit status handling,
-resource cleanup, and interaction with Join. The Yield description
-is based on the handler previously reviewed.]
+In our final version, Exit sets its children's parent pointers to
+NULL, removes itself from its parent's children list, passes its exit
+status to the parent if the parent is waiting in Join, frees its PCB
+and PID, and deletes its address space, which returns its pages to
+the memory manager. It then finishes the thread. Kill uses the same
+cleanup steps for the process it kills.
 
 2.6 Shared process and memory infrastructure
 
@@ -125,9 +139,10 @@ spaces contain page tables used to translate virtual addresses to
 physical pages. These pieces are important for Fork because each new
 child needs a process ID, a thread, and its own memory.
 
-[NEEDS TEAMMATE INPUT: Confirm the final PCB manager, scheduler,
-parent/child records, and memory-release behavior. Add anything
-important that changed during integration.]
+PIDs start at 1, because the PCB manager reserves PID 0, and PCB
+lookups reject PIDs outside the table. Each PCB keeps its parent and
+a list of its children. A program that needs more pages than are
+free is rejected before any pages are allocated.
 
 3. HOW TO BUILD AND RUN TESTS
 
@@ -142,8 +157,8 @@ be built first:
     make
 
 The group's test directory includes programs for Fork, Exec, Join,
-and Kill. Examples of possible commands, if the binaries have already
-been built and the current directory is userprog, are:
+and Kill. After building, the tests are run from the userprog
+directory with:
 
     ./nachos -x ../test/fork
     ./nachos -x ../test/exec
@@ -196,12 +211,14 @@ The Ticks difference is only in system ticks. User ticks match
 (fork 4929, join 1726, kill 42; exec differs by 5), so the user
 programs ran the same instructions as the reference.
 
-[NEEDS TEAMMATE INPUT: State any remaining bugs or incomplete parts.
-If there are no known issues, say 'No known issues in the tests we
-ran' rather than claiming the program has no bugs.]
-
-[NEEDS TEAMMATE INPUT: Briefly summarize the major problems found in
-Exec/Join/Kill and what the group changed to fix them.]
+No known issues in the tests we ran. Known limitations:
+- The PCB manager and memory manager do not use locks. This is safe
+  without -rs, but processes could race under random time slicing.
+- Join on a child that has already exited returns -1, because the
+  child's PCB and PID are freed when it exits.
+- Exec assumes the file name does not cross a page boundary.
+- The Exec message reads "Syscall Call" so that it matches exec.out
+  exactly.
 
 Joshua attempted to test the project independently, but could not
 connect to FIU Ocelot through SSH. He also tried building the merged
@@ -212,34 +229,19 @@ of this, he could not complete an independent runtime test on his machine.
 This is a testing-environment limitation, not a confirmed bug in the
 Nachos implementation.
 
-[VERIFY: Keep this personal testing paragraph only if the group thinks
-it is useful for explaining our efforts; the report should mainly
-focus on the final project's actual results.]
-
 5. GROUP MEMBERS AND CONTRIBUTIONS
 
-Joshua - Fork implementation. I worked on copying the parent address
-space, creating the child PCB/thread, initializing registers, and
-setting up child execution. I pushed my changes on a separate branch
-and helped coordinate integration. I also attempted independent
-local testing and worked on the report.
+Joshua Puritz - Fork implementation. I worked on copying the parent
+address space, creating the child PCB/thread, initializing registers,
+and setting up child execution. I pushed my changes on a separate
+branch and helped coordinate integration. I also attempted
+independent local testing and worked on the report.
 
-Stewart Smith Jr. - [NEEDS TEAMMATE CONFIRMATION: Include his actual
-work on Exec, Join, Kill, address spaces, integration, testing, and
-any other components he contributed to.]
+Stewart Smith Jr. - Memory manager, Exec, Join, and Kill. Merged the
+group's branches into dev, fixed the bugs found during integration,
+and ran the final tests against the course's expected output.
 
-Treasure - Helped with the initial setup for the Exec, Fork, Kill,
-and Join functions. She also assisted with testing and troubleshooting
-the project as the group worked on getting the system calls running.
-
-6. FINAL CHECK BEFORE SUBMISSION
-
-[REMOVE THIS SECTION FROM THE FINAL REPORT.]
-- Replace all remaining [NEEDS TEAMMATE INPUT] and [VERIFY] notes.
-- Verify the Fork paragraph against the final merged source.
-- Confirm member names and contributions, including Treasure's role.
-- Confirm exact commands, final test results, and known limitations.
-- Remove the draft label and these instructions.
-- Save the finished ASCII report at code/reports/project2.txt,
-  using the project layout specified by the professor.
-- Package the final tested project in proj2.tgz as instructed.
+Treasure Brown - Helped with the initial setup for the Exec, Fork,
+Kill, and Join functions. She also assisted with testing and
+troubleshooting the project as the group worked on getting the system
+calls running.
