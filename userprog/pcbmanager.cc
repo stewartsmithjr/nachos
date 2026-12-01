@@ -6,10 +6,13 @@ PCBManager::PCBManager(int maxProcesses){
 
     bitmap = new BitMap(maxProcesses);
     pcbs = new ProcessControlBlock*[maxProcesses];
+    maxPids = maxProcesses;
 
     for(int i = 0; i < maxProcesses; i++){
         pcbs[i] = NULL;
     }
+
+    bitmap->Mark(0); //reserve pid 0 so the first process gets pid 1
 }
 
 
@@ -17,7 +20,7 @@ PCBManager::PCBManager(int maxProcesses){
 PCBManager::~PCBManager(){
 
     delete bitmap;
-    delete pcbs;
+    delete [] pcbs;
 }
 
 
@@ -38,35 +41,30 @@ ProcessControlBlock* PCBManager::AllocateProcessControllBlock(){
 int PCBManager::DealloateProcessControlBlock(ProcessControlBlock* pcb){
 
     //check if pcb is valid -- check pcbs for pcb->pid
-    bool exists = false;
+    if(pcb == NULL){return -1;}
 
-   if(pcbs[pcb->getPid()] != NULL){
-        exists = true;
+    int pid = pcb->getPid();
+    if(pid < 0 || pid >= maxPids || pcbs[pid] != pcb){
+        return -1;
     }
-    else if(!exists){return -1;}
-
-
 
     //get pcbmanagerlock
-    bitmap->Clear(pcb->getPid());
+    bitmap->Clear(pid);
     //get pcbmanagerlock
 
-    delete pcbs[pcb->getPid()];
+    delete pcbs[pid];
 
-    pcbs[pcb->getPid()] = NULL;
+    pcbs[pid] = NULL;
     return 0;
-    
+
 }
 
 ProcessControlBlock* PCBManager::GetProcessControlBlock(int pid){
 
-    //check if pcb is valid -- check pcbs for pcb->pid
-    bool exists = false;
-
-    if(pcbs[pid] != NULL){
-        exists = true;
+    //reject pids outside the array (for example -1 from a failed Fork)
+    if(pid < 0 || pid >= maxPids){
+        return NULL;
     }
-    if(!exists){return NULL;}
 
-    return pcbs[pid];
+    return pcbs[pid]; //NULL if no process has this pid
 }

@@ -31,7 +31,9 @@ class AddrSpace {
 					// before jumping to user code
 
     void SaveState();			// Save/restore address space-specific
-    void RestoreState();		// info on a context switch 
+    void RestoreState();		// info on a context switch
+
+    unsigned int GetNumPages() { return numPages; } // pages this space uses
 
 
     ProcessControlBlock* pcb;

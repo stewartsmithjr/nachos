@@ -21,10 +21,16 @@ class ProcessControlBlock{
             int exitStatus;
             bool isExited;
 
+            // Join bookkeeping: which child this process is waiting on (-1 = none),
+            // and the exit status that child left behind when it exited
+            int joinPid;
+            int joinStatus;
+
+            void AddChild(ProcessControlBlock* child);
+            int RemoveChild(ProcessControlBlock* child);
+
         private:
            int pid;
-           void AddChild(ProcessControlBlock* child);
-            int RemoveChild(ProcessControlBlock* child);
 
 
 

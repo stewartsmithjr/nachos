@@ -6,7 +6,7 @@
 
 class PCBManager{
 
-    public: 
+    public:
         PCBManager(int maxProcesses);
         ~PCBManager();
 
@@ -17,6 +17,7 @@ class PCBManager{
     private:
         BitMap* bitmap;
         ProcessControlBlock** pcbs;
+        int maxPids; // size of the pcbs array, used to reject bad pids
         //need lock here
 
 

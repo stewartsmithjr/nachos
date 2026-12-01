@@ -65,6 +65,7 @@ AddrSpace::AddrSpace(OpenFile *executable)
 {
     pageTable = NULL;
     numPages = 0;
+    pcb = NULL;
     NoffHeader noffH;
     unsigned int i, size;
 
@@ -81,6 +82,9 @@ AddrSpace::AddrSpace(OpenFile *executable)
         return;
     }
 
+    printf("Loaded Program: [%d] code | [%d] data | [%d] bss\n",
+           noffH.code.size, noffH.initData.size, noffH.uninitData.size);
+
 // how big is address space?
     size = noffH.code.size + noffH.initData.size + noffH.uninitData.size 
 			+ UserStackSize;	// we need to increase the size
@@ -91,6 +95,7 @@ AddrSpace::AddrSpace(OpenFile *executable)
     
     if(numPages > mm->GetFreePageCount())	
     {
+        numPages = 0;   // nothing was allocated, so the destructor has nothing to free
         valid = false;
         return;
     }

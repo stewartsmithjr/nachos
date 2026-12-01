@@ -95,19 +95,49 @@ char* translate(int virtAddr){
 
 
 }
+
+//Removes a process's PCB when it exits or is killed (course steps for Exit and Kill):
+//its children lose their parent, its parent stops tracking it, a parent waiting
+//on it in Join gets its exit status, and its pid is freed for reuse
+static void RemoveProcess(ProcessControlBlock* pcb, int status){
+
+	//if this process has children, set their parent pointers to NULL
+	while(!pcb->children->IsEmpty()){
+		ProcessControlBlock* child = (ProcessControlBlock*) pcb->children->Remove();
+		child->parent = NULL;
+	}
+
+	//if this process has a parent, remove it from the parent's children list
+	if(pcb->parent != NULL){
+		pcb->parent->RemoveChild(pcb);
+
+		//if the parent is waiting on this process in Join, give it the exit status
+		if(pcb->parent->joinPid == pcb->getPid()){
+			pcb->parent->joinStatus = status;
+			pcb->parent->joinPid = -1; //tells Join the child is done
+		}
+	}
+
+	//remove it from the pcb manager, which frees its pid
+	pcbManager->DealloateProcessControlBlock(pcb);
+}
+
 void ExitProcess(int status, int pid){
 
-	
-	printf("System Call: [%d] invoked [Exit]\n",pid);
+	printf("System Call: [%d] invoked Exit.\n",pid);
 	printf("Process [%d] exits with [%d]\n", pid, status);
 
-	
-	currentThread->space->pcb->exitStatus = status;
-	currentThread->space->pcb->isExited = true;
+	//unlink it from its parent and children, and free its pid
+	RemoveProcess(currentThread->space->pcb, status);
+	currentThread->space->pcb = NULL;
 
-	currentThread->space = NULL;
+	//free its memory
 	delete currentThread-> space;
+	currentThread->space = NULL;
+
 	currentThread->Finish();
+
+
 }
 //open file
 //read file
@@ -129,29 +159,35 @@ int Exec(char* fileName){
 		printf("Unable to open file %s\n", fileName);
 		return -1;
     }
+
+	//copy the name, since the caller's memory is about to be freed
+	char name[128];
+	strncpy(name, fileName, 127);
+	name[127] = '\0';
+
+	//keep the caller's pcb so the process keeps its pid
+	ProcessControlBlock* pcb = currentThread->space->pcb;
+	int pid = pcb->getPid();
+	printf("Syscall Call: [%d] invoked Exec.\n", pid);
+
+	//delete address space of process invoking exec (first, so the new program has room)
+	delete currentThread->space;
+	currentThread->space = NULL;
+
 	//create new addrspace
 	space = new AddrSpace(executable);
+	delete executable;
+
+	pcb->thread = currentThread;//assign thread to pcb
+	space->pcb = pcb;//assign pcb to addrspace
+
+	//load into address space
+	currentThread->space = space;
 
 	//check addrspace
 	if(space->valid){
-		//create new pcb
-		ProcessControlBlock* pcb = pcbManager->AllocateProcessControllBlock();
 
-		int pid = pcb->getPid();
-		pcb->thread = currentThread;//assign thread to pcb
-		space->pcb = pcb;//assign pcb to addrspace
-
-
-		//delete address space of process invoking exec
-		int status = machine->ReadRegister(4);
-		delete currentThread-> space;
-
-		//load into address space
-		currentThread->space = space;
-
-		printf("System Call: [%d] invoked [Exec]\n",pid);
-		printf("Process [%d] created\n", pid);
-		delete executable;
+		printf("Exec Program: [%d] loading [%s]\n", pid, name);
 
     	space->InitRegisters();		// set the initial register values
     	space->RestoreState();		// load page table register
@@ -163,7 +199,9 @@ int Exec(char* fileName){
 
 	}
 	else{
-		printf("Could not create AddrSpace");
+		printf("Could not create AddrSpace\n");
+		//the old program is already gone, so end the process
+		ExitProcess(-1, pid);
 		return -1;
 	}
 
@@ -183,6 +221,7 @@ void ExceptionHandler(ExceptionType which)
 		break;
 
 	case SC_Yield:
+		printf("System Call: [%d] invoked Yield.\n", currentThread->space->pcb->getPid());
 		AdvancePC();
 		currentThread->Yield();
 		break;
@@ -204,18 +243,23 @@ void ExceptionHandler(ExceptionType which)
         break;
     }
 
-    //create an independent copy of the parent's memory
-    AddrSpace *childSpace = new AddrSpace(currentThread->space);
-    if (!childSpace->valid) {
-        delete childSpace;
-        machine->WriteRegister(2, -1);
-        AdvancePC();
-        break;
-    }
+    ProcessControlBlock* parentPCB = currentThread->space->pcb;
+    printf("System Call: [%d] invoked Fork.\n", parentPCB->getPid());
 
     //allocate the child process's PCB and PID
     ProcessControlBlock* childPCB = pcbManager->AllocateProcessControllBlock();
     childPID = childPCB->getPid();
+
+    //create an independent copy of the parent's memory
+    AddrSpace *childSpace = new AddrSpace(currentThread->space);
+    if (!childSpace->valid) {
+        printf("Not Enough Memory for Child Process %d\n", childPID);
+        delete childSpace;
+        pcbManager->DealloateProcessControlBlock(childPCB); //give the pid back
+        machine->WriteRegister(2, -1);
+        AdvancePC();
+        break;
+    }
 
     //create the kernel thread used by the child process
     Thread* childThread = new Thread("forked process");
@@ -225,10 +269,9 @@ void ExceptionHandler(ExceptionType which)
     childSpace->pcb = childPCB;
     childPCB->thread = childThread;
 
-    //record the parent process when a parent PCB exists
-    if (currentThread->space->pcb != NULL) {
-        childPCB->parent = currentThread->space->pcb;
-    }
+    //record the parent process, and add the child to the parent's children list
+    childPCB->parent = parentPCB;
+    parentPCB->AddChild(childPCB);
 
     //Start with a copy of the parent's register values
     int childRegisters[NumTotalRegs];
@@ -250,6 +293,9 @@ void ExceptionHandler(ExceptionType which)
     //Queue the child for execution
     childThread->Fork(StartForkedChild, 0);
 
+    printf("Process [%d] Fork: start at address [0x%x] with [%d] pages memory\n",
+           parentPCB->getPid(), function, childSpace->GetNumPages());
+
     //return the child's PID to the parent
     machine->WriteRegister(2, childPID);
 
@@ -270,67 +316,64 @@ void ExceptionHandler(ExceptionType which)
 	case SC_Join:{
 
 		int pid = machine->ReadRegister(4); //get pid of process to join
+		ProcessControlBlock* myPCB = currentThread->space->pcb;
+		printf("System Call: [%d] invoked Join.\n", myPCB->getPid());
+
 		ProcessControlBlock* pcb = pcbManager->GetProcessControlBlock(pid);//get pcb from pcbmanager
 
-		if(pcb == NULL){ //check if pcb is valid
+		//the process must exist and be a child of the current process
+		//(a child that already exited has freed its pcb, so it ends up here too)
+		if(pcb == NULL || pcb->parent != myPCB){
 			machine->WriteRegister(2,-1); //return -1 to indicate error
 			AdvancePC();//advance the program counter
 			break;
 		}
-		else{
-			if(pcb->parent != currentThread->space->pcb){ //check if the current thread is the parent of the process to join
-				machine->WriteRegister(2,-1); //return -1 to indicate error
-				AdvancePC(); //advance the program counter
-				break;
-			}
-			while(!pcb->isExited){
-				currentThread->Yield(); //yield the CPU to allow the process to finish
-			}
-			machine->WriteRegister(2,pcb->exitStatus); //return the exit status of the process
-			pcbManager->DealloateProcessControlBlock(pcb); //deallocate the pcb
-			AdvancePC(); //advance the program counter
-			break;
+
+		//wait for the child to finish. When it exits (or is killed),
+		//RemoveProcess sets joinPid back to -1 and leaves its status in joinStatus
+		myPCB->joinPid = pid;
+		while(myPCB->joinPid == pid){
+			currentThread->Yield(); //yield the CPU to allow the process to finish
 		}
+		machine->WriteRegister(2,myPCB->joinStatus); //return the exit status of the process
+		AdvancePC(); //advance the program counter
+		break;
 	}
 	case SC_Kill:{
 		int pid = machine->ReadRegister(4);
+		int myPid = currentThread->space->pcb->getPid();
+		printf("System Call: [%d] invoked Kill.\n", myPid);
+
 		ProcessControlBlock* pcb = pcbManager->GetProcessControlBlock(pid); //get pcb from pcbmanager
-		if(pcb != NULL){
-			
-
-			if(pcb->isExited){ //check if the process has already exited
-				printf("Process with PID %d has already exited\n", pid);
-				machine->WriteRegister(2,-1); // return -1 to indicate error
-				AdvancePC(); // advance the program counter
-				break;
-			}
-			if(pid == currentThread->space->pcb->getPid()){ // if the process is trying to kill itself, call ExitProcess
-				ExitProcess(-1,pid);
-			}
-			else{
-				Thread* targetThread = pcb->thread;//get thread from pcb
-
-				pcb->exitStatus = -1;//set exit status to -1
-				pcb->isExited = true;//set isExited to true
-				
-				delete targetThread->space;//	delete address space of target thread
-				targetThread->space = NULL;//set address space to NULL
-				scheduler->RemoveItem(targetThread);  //remove target thread from ready list
-				delete targetThread; //delete target thread
-				machine->WriteRegister(2,0); // return 0 to indicate success
-				AdvancePC();
-				printf("Process with PID %d killed\n", pid);
-			}
-			break;
-		}
-		else{
-			printf("Process with PID %d does not exist\n", pid);
+		if(pcb == NULL){ //no such process (or it already exited)
+			printf("Process [%d] cannot kill process [%d]: it does not exist\n", myPid, pid);
 			machine->WriteRegister(2,-1); // return -1 to indicate error
 			AdvancePC(); // advance the program counter
-			
 			break;
 		}
-		
+
+		if(pid == myPid){ // if the process is trying to kill itself, call ExitProcess
+			ExitProcess(-1,pid);
+			break; // never reached
+		}
+
+		Thread* targetThread = pcb->thread;//get thread from pcb
+
+		//unlink it from its parent and children, and free its pid
+		RemoveProcess(pcb, -1);
+		targetThread->space->pcb = NULL;
+
+		//free its memory
+		delete targetThread->space;
+		targetThread->space = NULL;
+
+		//take it off the ready list, then delete the thread
+		scheduler->RemoveItem(targetThread);
+		delete targetThread;
+
+		printf("Process [%d] killed process [%d]\n", myPid, pid);
+		machine->WriteRegister(2,0); // return 0 to indicate success
+		AdvancePC();
 		break;
 	}
 

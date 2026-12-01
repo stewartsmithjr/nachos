@@ -14,6 +14,9 @@ ProcessControlBlock::ProcessControlBlock(int pidNum){
 
     exitStatus = -1;
     isExited = false;
+
+    joinPid = -1;
+    joinStatus = -1;
 }
 
 

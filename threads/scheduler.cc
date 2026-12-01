@@ -146,7 +146,7 @@ Scheduler::Print()
     readyList->Mapcar((VoidFunctionPtr) ThreadPrint);
 }
 
+// Only takes the thread off the ready list. The caller (Kill) deletes it.
 void Scheduler::RemoveItem(Thread* thread){
     readyList->RemoveItem((void*)thread);
-    delete thread;
 }
